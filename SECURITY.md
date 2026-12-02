@@ -7,15 +7,16 @@ pensado para **uso interno** (detrás de un proxy con HTTPS), no para exponerse 
 
 ## Cómo reportar una vulnerabilidad
 
-Si encuentras un problema de seguridad, **no abras un issue público**. Repórtalo de forma
-privada al responsable del proyecto (por ejemplo, mediante un *Security Advisory* privado
-de GitHub). Incluye:
+Si encuentras un problema de seguridad, **no abras un issue público**. Usa el aviso
+privado de GitHub: pestaña *Security* →
+[*Report a vulnerability*](https://github.com/jl-segurayuste/vpn-manager/security/advisories/new).
+Incluye:
 
 - una descripción del problema y su impacto,
 - pasos para reproducirlo,
 - versión/commit afectado.
 
-Intentaremos confirmar la recepción con prontitud y mantenerte al día de la corrección.
+Responderé en un plazo de 7 días y te mantendré al día de la corrección.
 
 ## Buenas prácticas de despliegue
 
