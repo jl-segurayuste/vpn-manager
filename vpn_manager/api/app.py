@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import time
+from html import escape as html_escape
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
@@ -840,8 +841,6 @@ def _render_login(error: str = "", step: str = "login") -> str:
     import re
 
     html = (_UI / "login.html").read_text(encoding="utf-8")
-    err = f'<div class="error">{_escape(error)}</div>' if error else ""
-    html = html.replace("<!--ERROR-->", err)
     if step == "code":
         # Paso del código: deja el bloque CODE, quita CREDS.
         html = re.sub(r"<!--CREDS-->.*?<!--/CREDS-->", "", html, flags=re.DOTALL)
@@ -851,10 +850,10 @@ def _render_login(error: str = "", step: str = "login") -> str:
         html = re.sub(r"<!--CODE-->.*?<!--/CODE-->", "", html, flags=re.DOTALL)
         html = html.replace("<!--SUBTITLE-->", "Introduce tus credenciales para administrar la VPN.")
         html = html.replace("<!--BUTTON-->", "Entrar")
-    return html
+    # El error va al final: las expresiones regulares solo recorren la plantilla fija.
+    err = f'<div class="error">{_escape(error)}</div>' if error else ""
+    return html.replace("<!--ERROR-->", err)
 
 
 def _escape(s: str) -> str:
-    return (
-        s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
-    )
+    return html_escape(s, quote=True)

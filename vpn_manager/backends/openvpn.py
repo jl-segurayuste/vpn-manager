@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import socket
@@ -38,6 +39,8 @@ _INDEX_STATUS = {"V": "valid", "R": "revoked", "E": "expired"}
 # Nombre seguro: empieza por alfanumérico; solo letras/números/._- ; 1..64.
 # Evita inyección en comandos, traversal de rutas y CN con caracteres raros.
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+
+log = logging.getLogger(__name__)
 _CLIENT_VALID_YEARS = 3
 _SERVICE_ACTIONS = ("start", "stop", "restart", "reload")
 
@@ -518,8 +521,9 @@ class OpenVpnBackend(VpnBackend):
                 capture_output=True, text=True, timeout=10, check=False,
             )
             return out.stdout.splitlines()
-        except Exception as e:  # noqa: BLE001  # pragma: no cover
-            return [f"(no se pudieron leer los registros: {e})"]
+        except Exception:  # pragma: no cover
+            log.exception("no se pudieron leer los registros de %s", self.service)
+            return ["(no se pudieron leer los registros; el detalle está en el log del panel)"]
 
     # ── Helpers de escritura ───────────────────────────────────────────────
     def _save_config(self, name: str, content: str) -> None:

@@ -49,9 +49,9 @@ def resolve_credentials(admin_user: str, admin_password_hash: str, sandbox: bool
             "en producción. Genera un hash con «python -m vpn_manager.hashpw»."
         )
     log.warning(
-        "⚠️  Modo desarrollo: usando credenciales por defecto «%s/%s». "
+        "⚠️  Modo desarrollo: usuario «%s» con la contraseña de desarrollo del README. "
         "Configura VPNM_ADMIN_PASSWORD_HASH antes de exponer el panel.",
-        admin_user, _DEV_PASSWORD,
+        admin_user,
     )
     return admin_user, hash_password(_DEV_PASSWORD)
 
