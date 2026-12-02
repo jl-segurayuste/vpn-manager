@@ -9,6 +9,9 @@ on:
     # Semanal: detecta roturas por dependencias nuevas aunque no haya commits.
     - cron: "23 5 * * 1"
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
