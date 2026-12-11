@@ -120,7 +120,7 @@ def render_failover_script(cfg: FailoverConfig) -> str:
 # respaldo WireGuard ("{iface}.conf"). No vuelve a la primaria en
 # automático al recuperarse -- eso se hace a mano, para evitar oscilar.
 #
-# Requiere: wireguard-tools (wg-quick), curl. Pensado para ejecutarse via
+# Requiere: wireguard-tools (wg-quick), curl. Pensado para ejecutarse vía
 # cron o un systemd timer cada {cfg.check_interval_seconds}s.
 set -uo pipefail
 
@@ -158,7 +158,7 @@ healthy && exit 0
 sleep 8
 healthy && exit 0
 
-notify "VPN primaria caida, activando respaldo WireGuard ({cfg.name})"
+notify "VPN primaria caída, activando respaldo WireGuard ({cfg.name})"
 
 # Idempotente: si la interfaz ya existe de un intento anterior sin limpiar,
 # tirarla primero (evita el "already exists" de wg-quick).
@@ -171,12 +171,73 @@ if wg-quick up "$WG_CONF"; then
   if healthy; then
     notify "Respaldo WireGuard activo, conectividad restaurada ({cfg.name})"
   else
-    notify "ALERTA: el respaldo WireGuard tampoco recupero conectividad ({cfg.name}) -- revisar a mano"
+    notify "ALERTA: el respaldo WireGuard tampoco recuperó conectividad ({cfg.name}) -- revisar a mano"
   fi
 else
-  notify "ALERTA: wg-quick up fallo para el respaldo ({cfg.name}) -- revisar a mano"
+  notify "ALERTA: wg-quick up falló para el respaldo ({cfg.name}) -- revisar a mano"
 fi
 '''
+
+
+def _cron_expression(seconds: int) -> str | None:
+    """Expresión de cron que se ejecuta exactamente cada `seconds`, o None si cron no puede
+    (menos de un minuto, o minutos que no dividen la hora: con `*/7` habría un hueco de 4)."""
+    minutes, rest = divmod(seconds, 60)
+    if rest or minutes == 0:
+        return None
+    if minutes == 1:
+        return "* * * * *"
+    if minutes == 60:
+        return "0 * * * *"
+    return f"*/{minutes} * * * *" if 60 % minutes == 0 else None
+
+
+def _schedule_instructions(cfg: FailoverConfig) -> str:
+    """Cómo programar el script cada `check_interval_seconds`. Necesita root (wg-quick, ip link)."""
+    script = f"{cfg.name}-failover.sh"
+    cron = _cron_expression(cfg.check_interval_seconds)
+    if cron is not None:
+        return f'''Dale permiso de ejecución y prográmalo en el cron de root:
+
+  ```
+  chmod +x {script}
+  sudo crontab -e
+  # añadir: {cron} /ruta/a/{script}
+  ```'''
+    unit = f"{cfg.name}-failover"
+    return f'''Cron no puede ejecutarlo
+  exactamente cada {cfg.check_interval_seconds} segundos: usa un temporizador de systemd.
+  Dale permiso de ejecución y crea estos dos ficheros como root:
+
+  ```
+  # /etc/systemd/system/{unit}.service
+  [Unit]
+  Description=Failover VPN de {cfg.name}
+
+  [Service]
+  Type=oneshot
+  ExecStart=/ruta/a/{script}
+  ```
+
+  ```
+  # /etc/systemd/system/{unit}.timer
+  [Unit]
+  Description=Comprueba la VPN de {cfg.name} cada {cfg.check_interval_seconds} s
+
+  [Timer]
+  OnBootSec={cfg.check_interval_seconds}s
+  OnUnitActiveSec={cfg.check_interval_seconds}s
+  AccuracySec=1s
+
+  [Install]
+  WantedBy=timers.target
+  ```
+
+  ```
+  chmod +x {script}
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now {unit}.timer
+  ```'''
 
 
 def render_readme(cfg: FailoverConfig) -> str:
@@ -186,15 +247,8 @@ def render_readme(cfg: FailoverConfig) -> str:
 - `{cfg.name}.ovpn` — conexión primaria (OpenVPN). Impórtala normalmente.
 - `{iface}.conf` — respaldo WireGuard. Colócalo en
   `/etc/wireguard/{iface}.conf` (permisos 600, `chmod 600`).
-- `{cfg.name}-failover.sh` — vigila la primaria y activa el respaldo si hace
-  falta. Dale permiso de ejecución y prográmalo cada
-  {cfg.check_interval_seconds} segundos:
-
-  ```
-  chmod +x {cfg.name}-failover.sh
-  crontab -e
-  # anadir: * * * * * /ruta/a/{cfg.name}-failover.sh
-  ```
+- `{cfg.name}-failover.sh` — vigila la primaria cada {cfg.check_interval_seconds} segundos
+  y activa el respaldo si hace falta. {_schedule_instructions(cfg)}
 
 No vuelve a la VPN primaria en automático al recuperarse — eso se hace a
 mano (`wg-quick down /etc/wireguard/{iface}.conf`) una vez

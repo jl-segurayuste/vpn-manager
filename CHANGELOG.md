@@ -5,6 +5,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 release en GitHub. Las versiones anteriores a la 0.3.5 no tienen etiqueta: se publicaron solo en
 la rama principal.
 
+## [Sin publicar]
+
+### Corregido
+- Paquete de alta disponibilidad: las instrucciones programan el script de failover con el
+  intervalo elegido. Antes ponían siempre un cron de cada minuto (con 300 s se comprobaba cada
+  minuto); ahora usan un cron exacto (`*/5 * * * *`) o, si cron no puede (menos de un minuto o
+  minutos que no dividen la hora), un temporizador de systemd. El cron es el de root
+  (`sudo crontab -e`): el script usa `wg-quick` e `ip link`.
+- Tildes en los avisos que manda el script de failover.
+
 ## [0.3.6] — 2026-12-10
 
 ### Seguridad
@@ -129,5 +139,6 @@ Desarrollo inicial (del 28/06 al 09/08 de 2026), con la versión 0.3.0 en el có
 ### Seguridad
 - Un código TOTP ya usado no se acepta otra vez.
 
+[Sin publicar]: https://github.com/jl-segurayuste/vpn-manager/compare/v0.3.6...HEAD
 [0.3.6]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.6
 [0.3.5]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.5

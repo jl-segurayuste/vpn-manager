@@ -117,6 +117,28 @@ class TestRenderReadme:
         assert "30 segundos" in readme
 
 
+    @pytest.mark.parametrize(
+        ("segundos", "cron"),
+        [(60, "* * * * *"), (300, "*/5 * * * *"), (900, "*/15 * * * *"), (3600, "0 * * * *")],
+    )
+    def test_cron_con_el_intervalo_elegido(self, segundos, cron):
+        """Antes ponía siempre «* * * * *»: con 300 s comprobaba cada minuto."""
+        cfg = FailoverConfig(name="alice", health_check_hosts=["10.0.0.1"], check_interval_seconds=segundos)
+        readme = render_readme(cfg)
+        assert f"# añadir: {cron} /ruta/a/alice-failover.sh" in readme
+        assert "sudo crontab -e" in readme          # wg-quick e ip link necesitan root
+        assert "systemctl" not in readme
+
+    @pytest.mark.parametrize("segundos", [10, 30, 90, 420])
+    def test_temporizador_de_systemd_si_cron_no_puede(self, segundos):
+        cfg = FailoverConfig(name="alice", health_check_hosts=["10.0.0.1"], check_interval_seconds=segundos)
+        readme = render_readme(cfg)
+        assert f"OnUnitActiveSec={segundos}s" in readme
+        assert "ExecStart=/ruta/a/alice-failover.sh" in readme
+        assert "sudo systemctl enable --now alice-failover.timer" in readme
+        assert "crontab" not in readme
+
+
 class TestBuildBundleZip:
     def test_zip_contiene_los_cuatro_ficheros_esperados(self):
         cfg = FailoverConfig(
