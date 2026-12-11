@@ -1,6 +1,6 @@
 [project]
 name = "vpn-manager"
-version = "0.3.6"
+version = "0.3.7"
 description = "Panel web para gestionar servidores VPN (OpenVPN y WireGuard)"
 readme = "README.md"
 license = "MIT"

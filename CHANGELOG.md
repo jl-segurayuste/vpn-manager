@@ -7,6 +7,8 @@ la rama principal.
 
 ## [Sin publicar]
 
+## [0.3.7] — 2026-12-11
+
 ### Corregido
 - Paquete de alta disponibilidad: las instrucciones programan el script de failover con el
   intervalo elegido. Antes ponían siempre un cron de cada minuto (con 300 s se comprobaba cada
@@ -139,6 +141,7 @@ Desarrollo inicial (del 28/06 al 09/08 de 2026), con la versión 0.3.0 en el có
 ### Seguridad
 - Un código TOTP ya usado no se acepta otra vez.
 
-[Sin publicar]: https://github.com/jl-segurayuste/vpn-manager/compare/v0.3.6...HEAD
+[Sin publicar]: https://github.com/jl-segurayuste/vpn-manager/compare/v0.3.7...HEAD
+[0.3.7]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.7
 [0.3.6]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.6
 [0.3.5]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.5
