@@ -128,6 +128,18 @@ Se regeneran con `python e2e/capturas.py` (necesita Playwright y Chrome).
 
 ## Puesta en marcha
 
+### Probarlo en un minuto con Docker
+
+```bash
+docker run --rm -p 127.0.0.1:8200:8200 ghcr.io/jl-segurayuste/vpn-manager
+```
+
+Abre http://127.0.0.1:8200 y entra con **admin / admin**. Es la demo (sandbox): trabaja con datos
+de ejemplo dentro del contenedor y no toca ninguna VPN real. Para instalarlo de verdad, sigue
+[docs/INSTALACION.md](docs/INSTALACION.md).
+
+### Desde el código
+
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"

@@ -7,6 +7,13 @@ la rama principal.
 
 ## [Sin publicar]
 
+## [0.3.8] — 2026-12-18
+
+### Añadido
+- Imagen de Docker de la demo (sandbox) en `ghcr.io/jl-segurayuste/vpn-manager`, para amd64 y
+  arm64, publicada con cada versión. Basta `docker run --rm -p 127.0.0.1:8200:8200
+  ghcr.io/jl-segurayuste/vpn-manager` para probar el panel sin instalar nada.
+
 ## [0.3.7] — 2026-12-11
 
 ### Corregido
@@ -141,7 +148,8 @@ Desarrollo inicial (del 28/06 al 09/08 de 2026), con la versión 0.3.0 en el có
 ### Seguridad
 - Un código TOTP ya usado no se acepta otra vez.
 
-[Sin publicar]: https://github.com/jl-segurayuste/vpn-manager/compare/v0.3.7...HEAD
+[Sin publicar]: https://github.com/jl-segurayuste/vpn-manager/compare/v0.3.8...HEAD
+[0.3.8]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.8
 [0.3.7]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.7
 [0.3.6]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.6
 [0.3.5]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.5
