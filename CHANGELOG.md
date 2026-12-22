@@ -5,7 +5,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 release en GitHub. Las versiones anteriores a la 0.3.5 no tienen etiqueta: se publicaron solo en
 la rama principal.
 
-## [Sin publicar]
+## [0.4.0] — 2026-12-22
 
 ### Seguridad
 - Paquete de alta disponibilidad: un servidor DNS con zona IPv6 (`fe80::1%x; orden`) pasaba la
@@ -169,7 +169,7 @@ Desarrollo inicial (del 28/06 al 09/08 de 2026), con la versión 0.3.0 en el có
 ### Seguridad
 - Un código TOTP ya usado no se acepta otra vez.
 
-[Sin publicar]: https://github.com/jl-segurayuste/vpn-manager/compare/v0.3.8...HEAD
+[0.4.0]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.4.0
 [0.3.8]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.8
 [0.3.7]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.7
 [0.3.6]: https://github.com/jl-segurayuste/vpn-manager/releases/tag/v0.3.6

@@ -201,7 +201,7 @@ def _deliver_email(backend, name: str, ext: str, email: str, user: str) -> dict:
 
 
 # Sin /docs ni /openapi.json: enseñaban toda la API a cualquiera sin iniciar sesión.
-app = FastAPI(title="VPN Manager", version="0.3.8", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="VPN Manager", version="0.4.0", docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.exception_handler(UnicodeError)
