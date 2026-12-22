@@ -9,9 +9,14 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import secrets
+import threading
 import time
+from pathlib import Path
+
+from .fsutil import write_private
 
 _ALG = "pbkdf2_sha256"
 _ITERATIONS = 600_000
@@ -22,7 +27,7 @@ log = logging.getLogger("vpn_manager.auth")
 
 def hash_password(password: str, iterations: int = _ITERATIONS) -> str:
     salt = secrets.token_bytes(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8", "surrogatepass"), salt, iterations)
     return f"{_ALG}${iterations}${salt.hex()}${dk.hex()}"
 
 
@@ -32,7 +37,7 @@ def verify_password(password: str, stored: str) -> bool:
         if alg != _ALG:
             return False
         dk = hashlib.pbkdf2_hmac(
-            "sha256", password.encode(), bytes.fromhex(salt_hex), int(iterations)
+            "sha256", password.encode("utf-8", "surrogatepass"), bytes.fromhex(salt_hex), int(iterations)
         )
     except (ValueError, AttributeError):
         return False
@@ -97,3 +102,31 @@ class LoginThrottle:
 
     def reset(self, key: str) -> None:
         self._fails.pop(key, None)
+
+
+class RevokedSessions:
+    """Sesiones cerradas con «Salir». La cookie va firmada y sin estado en el servidor: sin esto, una
+    copia de la cookie seguía entrando después de cerrar sesión, hasta caducar."""
+
+    def __init__(self, path: Path | None, max_age: int) -> None:
+        self.path, self.max_age = path, max_age
+        self._lock = threading.Lock()
+        self._until: dict[str, float] = {}
+        if path and path.exists():
+            try:
+                self._until = {str(k): float(v) for k, v in json.loads(path.read_text(encoding="utf-8")).items()}
+            except (ValueError, OSError, AttributeError, TypeError):
+                log.warning("No se pudo leer %s: se empieza una lista nueva de sesiones cerradas.", path)
+
+    def add(self, sid: str) -> None:
+        now = time.time()
+        with self._lock:
+            self._until = {k: v for k, v in self._until.items() if v > now}
+            # La cookie se vuelve a firmar en cada respuesta: max_age cuenta desde el último uso, que es ahora.
+            self._until[sid] = now + self.max_age
+            if self.path:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                write_private(self.path, json.dumps(self._until))
+
+    def __contains__(self, sid: str) -> bool:
+        return self._until.get(sid, 0) > time.time()

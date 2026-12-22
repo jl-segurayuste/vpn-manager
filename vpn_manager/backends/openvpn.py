@@ -32,6 +32,7 @@ from .base import (
     VpnConnection,
     VpnError,
     check_command_directives,
+    serialized,
 )
 
 _CN_RE = re.compile(r"/CN=([^/]+)")
@@ -274,6 +275,7 @@ class OpenVpnBackend(VpnBackend):
         return conns
 
     # ── Escritura: alta ────────────────────────────────────────────────────
+    @serialized
     def create_client(self, name: str) -> VpnClient:
         name = self._check_name(name)
         found = self._find(name)
@@ -302,6 +304,7 @@ class OpenVpnBackend(VpnBackend):
         return VpnClient(name=name, status="valid", serial=serial, expires_at=expiry)
 
     # ── Escritura: revocación ──────────────────────────────────────────────
+    @serialized
     def revoke_client(self, name: str) -> VpnClient:
         name = self._check_name(name)
         found = self._find(name)
@@ -344,6 +347,7 @@ class OpenVpnBackend(VpnBackend):
         )
 
     # ── Escritura: renovación ──────────────────────────────────────────────
+    @serialized
     def renew_client(self, name: str) -> VpnClient:
         name = self._check_name(name)
         found = self._find(name)
@@ -375,6 +379,7 @@ class OpenVpnBackend(VpnBackend):
         )
 
     # ── Descarga de configuración ──────────────────────────────────────────
+    @serialized
     def client_config(self, name: str) -> str:
         name = self._check_name(name)
         found = self._find(name)
@@ -415,6 +420,7 @@ class OpenVpnBackend(VpnBackend):
         return self.status()
 
     # ── Conexiones: cortar una sesión ──────────────────────────────────────
+    @serialized
     def disconnect(self, name: str) -> None:
         name = self._check_name(name)
         active = {c.name for c in self.connections()}
@@ -473,6 +479,7 @@ class OpenVpnBackend(VpnBackend):
                 info.routes.append(" ".join(parts[1:]))
         return info
 
+    @serialized
     def update_server_config(self, directives: list[tuple[str, str]]) -> ServerInfo:
         """Valida y reescribe el server.conf a partir de la lista de directivas."""
         from .openvpn_schema import validate_directive

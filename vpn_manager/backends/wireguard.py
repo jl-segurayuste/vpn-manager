@@ -34,6 +34,7 @@ from .base import (
     VpnConnection,
     VpnError,
     check_command_directives,
+    serialized,
 )
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
@@ -258,6 +259,7 @@ class WireGuardBackend(VpnBackend):
         )
 
     # ── Alta de peer ───────────────────────────────────────────────────────
+    @serialized
     def create_client(self, name: str) -> VpnClient:
         name = self._check_name(name)
         if self._find(name) is not None:
@@ -275,6 +277,7 @@ class WireGuardBackend(VpnBackend):
         return VpnClient(name=name, status="valid", serial=pub[:12] + "…", expires_at=None)
 
     # ── Baja de peer ───────────────────────────────────────────────────────
+    @serialized
     def revoke_client(self, name: str) -> VpnClient:
         name = self._check_name(name)
         peer = self._find(name)
@@ -289,6 +292,7 @@ class WireGuardBackend(VpnBackend):
         return VpnClient(name=name, status="revoked", serial=None, expires_at=None)
 
     # ── Descarga de configuración ──────────────────────────────────────────
+    @serialized
     def client_config(self, name: str) -> str:
         name = self._check_name(name)
         if self._find(name) is None:
@@ -349,6 +353,7 @@ class WireGuardBackend(VpnBackend):
                 break
         return "\n".join(lines[start:]) if start is not None else ""
 
+    @serialized
     def update_server_config(self, directives: list[tuple[str, str]]) -> ServerInfo:
         """Reescribe el [Interface] del wg0.conf preservando la clave privada y los peers."""
         from .wireguard_schema import validate_directive
@@ -422,8 +427,9 @@ class WireGuardBackend(VpnBackend):
     # ── Helpers ────────────────────────────────────────────────────────────
     def _next_ip(self) -> str:
         iface = self._parse_interface()
-        network = ipaddress.ip_network(iface.get("Address", "10.9.0.1/24"), strict=False)
-        used = {iface.get("Address", "").split("/")[0]}
+        address = iface.get("Address") or "10.9.0.1/24"
+        network = ipaddress.ip_network(address, strict=False)
+        used = {address.split("/")[0]}
         for p in self._parse_peers():
             if p["allowed_ips"]:
                 used.add(p["allowed_ips"].split("/")[0])

@@ -8,6 +8,7 @@ y /health.
 from __future__ import annotations
 
 import logging
+import secrets
 import time
 from html import escape as html_escape
 from pathlib import Path
@@ -59,6 +60,8 @@ _ADMIN_USER, _ADMIN_HASH = auth.resolve_credentials(
 _throttle = auth.LoginThrottle()
 # Almacén de usuarios del panel (multiusuario + roles); siembra el admin de config.
 _users = users.UserStore(settings.users_file, _ADMIN_USER, _ADMIN_HASH, "admin")
+_revoked = auth.RevokedSessions(settings.users_file.with_name("revoked_sessions.json"), settings.session_max_age)
+_PENDING_2FA_SECONDS = 300   # plazo entre la contraseña y el código
 
 
 def _openvpn() -> OpenVpnBackend:
@@ -95,10 +98,35 @@ def _http(exc: VpnError) -> HTTPException:
     return HTTPException(status_code=code, detail=str(exc))
 
 
+def _session_valid(request: Request) -> bool:
+    s = request.session
+    user, sid = s.get("user"), s.get("sid")
+    return bool(user and sid and _users.exists(user) and s.get("epoch") == _users.session_epoch(user)
+                and sid not in _revoked)
+
+
+def _start_session(request: Request, user: str) -> None:
+    request.session.clear()
+    request.session.update(user=user, epoch=_users.session_epoch(user), sid=secrets.token_hex(16))
+
+
+def _check_2fa_code(user: str, code: str) -> bool:
+    """Código 2FA con la sesión ya iniciada, con límite de intentos: sin él, con una sesión robada se
+    podían probar todos los códigos hasta quitar la verificación."""
+    key = f"2fa:{user}"
+    if _throttle.is_blocked(key):
+        raise HTTPException(status_code=429, detail="Demasiados intentos. Espera unos minutos.")
+    if _users.verify_totp(user, code):
+        _throttle.reset(key)
+        return True
+    _throttle.record_failure(key)
+    return False
+
+
 def require_user(request: Request) -> str:
     """Dependencia: exige sesión iniciada y que el usuario siga existiendo."""
     user = request.session.get("user")
-    if not user or not _users.exists(user) or request.session.get("epoch") != _users.session_epoch(user):
+    if not _session_valid(request):
         raise HTTPException(status_code=401, detail="No autenticado")
     return user
 
@@ -172,7 +200,15 @@ def _deliver_email(backend, name: str, ext: str, email: str, user: str) -> dict:
     return result
 
 
-app = FastAPI(title="VPN Manager", version="0.3.8")
+# Sin /docs ni /openapi.json: enseñaban toda la API a cualquiera sin iniciar sesión.
+app = FastAPI(title="VPN Manager", version="0.3.8", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.exception_handler(UnicodeError)
+async def _bad_text(request: Request, exc: UnicodeError):
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(status_code=422, content={"detail": "El texto tiene caracteres no válidos."})
 
 
 @app.exception_handler(OSError)
@@ -275,10 +311,20 @@ def ui(request: Request):
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, error: str = ""):
-    if request.session.get("user") and request.session.get("epoch") == _users.session_epoch(request.session["user"]):
+    if _session_valid(request):
         return RedirectResponse("/", status_code=303)
-    step = "code" if request.session.get("pending_2fa") else "login"
+    step = "code" if _pending_2fa(request) else "login"
     return HTMLResponse(_render_login(error, step))
+
+
+def _pending_2fa(request: Request) -> str | None:
+    """Usuario que ya dio la contraseña y al que le falta el código; caduca a los 5 minutos y si
+    entretanto le cambian la contraseña."""
+    s = request.session
+    user = s.get("pending_2fa")
+    if user and time.time() - s.get("pending_at", 0) < _PENDING_2FA_SECONDS and s.get("epoch") == _users.session_epoch(user):
+        return user
+    return None
 
 
 @app.post("/login")
@@ -292,17 +338,15 @@ def login(
     if _throttle.is_blocked(ip):
         log.warning("login bloqueado por exceso de intentos desde %s", ip)
         return HTMLResponse(_render_login("Demasiados intentos. Espera unos minutos.",
-                                          "code" if request.session.get("pending_2fa") else "login"),
+                                          "code" if _pending_2fa(request) else "login"),
                             status_code=429)
 
     # Segundo paso: la sesión espera un código TOTP.
-    pending = request.session.get("pending_2fa")
+    pending = _pending_2fa(request)
     if pending:
         if _users.verify_totp(pending, code):
             _throttle.reset(ip)
-            request.session.clear()
-            request.session["user"] = pending
-            request.session["epoch"] = _users.session_epoch(pending)
+            _start_session(request, pending)
             log.info("login correcto (%s) [2FA] desde %s", pending, ip)
             return RedirectResponse("/", status_code=303)
         _throttle.record_failure(ip)
@@ -318,19 +362,20 @@ def login(
 
     if _users.totp_enabled(username):
         request.session.clear()
-        request.session["pending_2fa"] = username
+        request.session.update(pending_2fa=username, pending_at=time.time(), epoch=_users.session_epoch(username))
         return RedirectResponse("/login", status_code=303)
 
     _throttle.reset(ip)
-    request.session.clear()
-    request.session["user"] = username
-    request.session["epoch"] = _users.session_epoch(username)
+    _start_session(request, username)
     log.info("login correcto (%s) desde %s", username, ip)
     return RedirectResponse("/", status_code=303)
 
 
 @app.post("/logout")
 def logout(request: Request):
+    if _session_valid(request):
+        _revoked.add(request.session["sid"])
+        log.info("sesión cerrada por %s", request.session["user"])
     request.session.clear()
     return RedirectResponse("/login", status_code=303)
 
@@ -377,7 +422,7 @@ def me_2fa_setup(user: str = Depends(require_user)) -> dict:
 
 @app.post("/api/me/2fa/enable")
 def me_2fa_enable(body: TwoFACode, request: Request, user: str = Depends(require_user)) -> dict:
-    if not _users.verify_totp(user, body.code):
+    if not _check_2fa_code(user, body.code):
         raise HTTPException(status_code=422, detail="Código incorrecto. Vuelve a intentarlo.")
     try:
         _users.enable_totp(user)
@@ -392,12 +437,37 @@ def me_2fa_enable(body: TwoFACode, request: Request, user: str = Depends(require
 def me_2fa_disable(body: TwoFACode, request: Request, user: str = Depends(require_user)) -> dict:
     if not _users.totp_enabled(user):
         raise HTTPException(status_code=422, detail="La verificación en dos pasos no está activa.")
-    if not _users.verify_totp(user, body.code):
+    if not _check_2fa_code(user, body.code):
         raise HTTPException(status_code=422, detail="Código incorrecto.")
     _users.disable_totp(user)
     request.session["epoch"] = _users.session_epoch(user)
     log.info("2FA desactivado por %s", user)
     return {"totp_enabled": False}
+
+
+class ChangePassword(BaseModel):
+    current: str = Field(min_length=1, max_length=256)
+    new: str = Field(min_length=8, max_length=256)
+
+
+@app.post("/api/me/password")
+def me_password(body: ChangePassword, request: Request, user: str = Depends(require_user)) -> dict:
+    """Cada usuario cambia su contraseña (antes solo podía hacerlo un administrador). Cierra sus demás sesiones."""
+    key = f"pw:{user}"
+    if _throttle.is_blocked(key):
+        raise HTTPException(status_code=429, detail="Demasiados intentos. Espera unos minutos.")
+    if not _users.verify(user, body.current):
+        _throttle.record_failure(key)
+        log.warning("cambio de contraseña de %s: la actual no es correcta", user)
+        raise HTTPException(status_code=422, detail="La contraseña actual no es correcta.")
+    _throttle.reset(key)
+    try:
+        _users.update(user, password=body.new)
+    except users.UserError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    request.session["epoch"] = _users.session_epoch(user)
+    log.info("contraseña cambiada por %s", user)
+    return {"changed": True}
 
 
 # ── Gestión de usuarios (rol admin) ──────────────────────────────────────────

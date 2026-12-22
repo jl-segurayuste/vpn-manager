@@ -8,8 +8,10 @@
 """
 from __future__ import annotations
 
+import functools
 import json
 import re
+import threading
 from pathlib import Path
 
 from . import auth, totp
@@ -44,9 +46,19 @@ def role_permissions(role: str) -> set[str]:
     return PERMISSIONS.get(role, set())
 
 
+def _locked(method):
+    """Comprobar y guardar de una vez: dos peticiones simultáneas gastaban el mismo código 2FA."""
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapper
+
+
 class UserStore:
     def __init__(self, path: Path, seed_user: str, seed_hash: str, seed_role: str = "admin") -> None:
         self.path = path
+        self._lock = threading.RLock()
         self.users: dict[str, dict] = {}
         if path and path.exists():
             # Si el fichero no se puede leer, no arrancar: antes se tomaba como vacío, se volvía a
@@ -103,6 +115,7 @@ class UserStore:
         u = self.users.get(username)
         return u.get("totp_secret") if u else None
 
+    @_locked
     def set_totp_secret(self, username: str, secret: str) -> None:
         """Guarda un secreto pendiente de confirmar (aún no activo).
 
@@ -116,6 +129,7 @@ class UserStore:
         self.users[username]["totp_enabled"] = False
         self._save()
 
+    @_locked
     def enable_totp(self, username: str) -> None:
         if not self.users.get(username, {}).get("totp_secret"):
             raise UserError("Primero genera el código QR (configurar).")
@@ -123,6 +137,7 @@ class UserStore:
         self._bump_epoch(username)
         self._save()
 
+    @_locked
     def disable_totp(self, username: str) -> None:
         if username in self.users:
             self.users[username].pop("totp_secret", None)
@@ -141,6 +156,7 @@ class UserStore:
     def _bump_epoch(self, username: str) -> None:
         self.users[username]["session_epoch"] = self.session_epoch(username) + 1
 
+    @_locked
     def verify_totp(self, username: str, code: str, window: int = 1, at: float | None = None) -> bool:
         """Valida un código TOTP e impide reutilizarlo. Bug real encontrado
         2026-08-09: `totp.verify()` es sin estado -- el mismo código válido
@@ -172,7 +188,7 @@ class UserStore:
     # ── Mutación ──────────────────────────────────────────────────────────
     @staticmethod
     def _check(username: str, role: str | None, password: str | None) -> None:
-        if not _USERNAME_RE.match(username or ""):
+        if not _USERNAME_RE.fullmatch(username or ""):
             raise UserError(
                 "El usuario solo puede tener letras, números y . _ - (2 a 32 caracteres)."
             )
@@ -181,6 +197,7 @@ class UserStore:
         if password is not None and len(password) < 8:
             raise UserError("La contraseña debe tener al menos 8 caracteres.")
 
+    @_locked
     def add(self, username: str, password: str, role: str) -> None:
         self._check(username, role, password)
         if username in self.users:
@@ -188,6 +205,7 @@ class UserStore:
         self.users[username] = {"password_hash": auth.hash_password(password), "role": role}
         self._save()
 
+    @_locked
     def update(self, username: str, role: str | None = None, password: str | None = None) -> None:
         if username not in self.users:
             raise UserError(f"No existe el usuario «{username}».")
@@ -202,6 +220,7 @@ class UserStore:
             self._bump_epoch(username)          # cierra las sesiones abiertas de ese usuario
         self._save()
 
+    @_locked
     def delete(self, username: str) -> None:
         if username not in self.users:
             raise UserError(f"No existe el usuario «{username}».")

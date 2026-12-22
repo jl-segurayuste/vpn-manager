@@ -7,6 +7,27 @@ la rama principal.
 
 ## [Sin publicar]
 
+### Seguridad
+- Paquete de alta disponibilidad: un servidor DNS con zona IPv6 (`fe80::1%x; orden`) pasaba la
+  validación y su texto acababa en el `PostUp` del WireGuard, que se ejecuta como root en el equipo
+  del cliente. Las zonas ya no se admiten.
+- Configuración del servidor OpenVPN: `tls-crypt-v2-verify`, `client-crresponse`, `dns-updown`,
+  `iproute`, `engine`, `providers`, `setenv`, y las que escriben ficheros o abren la consola de
+  management (`log`, `status`, `writepid`, `management`…), tampoco se pueden añadir ni cambiar desde
+  el panel sin `VPNM_ALLOW_COMMAND_DIRECTIVES=true`. Las que ya existen se conservan.
+- «Salir» cierra la sesión también en el servidor: una copia de la cookie seguía valiendo hasta
+  caducar. Tras actualizar hay que volver a iniciar sesión una vez.
+- Activar o quitar el 2FA tiene límite de intentos, y el paso del código caduca a los 5 minutos.
+- `/docs`, `/redoc` y `/openapi.json` ya no se publican: enseñaban la API sin iniciar sesión.
+
+### Añadido
+- «Mi cuenta»: cada usuario puede cambiar su contraseña (antes solo un administrador).
+
+### Corregido
+- Varias altas a la vez: se perdían accesos de OpenVPN y se repetían IP de WireGuard. Las
+  escrituras van ahora de una en una.
+- Un código 2FA o una contraseña con caracteres no válidos daba error 500.
+
 ## [0.3.8] — 2026-12-18
 
 ### Añadido

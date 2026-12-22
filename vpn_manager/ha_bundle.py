@@ -61,16 +61,20 @@ def validate(cfg: FailoverConfig) -> None:
     if not cfg.health_check_hosts:
         raise BundleError("Indica al menos un host de comprobación.")
     for host in cfg.health_check_hosts:
-        if not _HOST_RE.match(host or ""):
+        if not _HOST_RE.fullmatch(host or ""):
             raise BundleError(f"Host de comprobación no válido: «{host}».")
     for server in cfg.dns_servers:
         try:
-            ipaddress.ip_address(server)
+            ip = ipaddress.ip_address(server)
+            # «fe80::1%zona» también es una IPv6 válida, y la zona admite cualquier texto («%x; orden»):
+            # acababa sin comillas en el PostUp, que se ejecuta como root.
+            if getattr(ip, "scope_id", None):
+                raise ValueError("zona no permitida")
         except ValueError:
             raise BundleError(f"Servidor DNS no válido (debe ser una IP): «{server}».") from None
-    if cfg.split_dns_domain and not _DOMAIN_RE.match(cfg.split_dns_domain):
+    if cfg.split_dns_domain and not _DOMAIN_RE.fullmatch(cfg.split_dns_domain):
         raise BundleError(f"Dominio de split-DNS no válido: «{cfg.split_dns_domain}».")
-    if cfg.notify_webhook and not _URL_RE.match(cfg.notify_webhook):
+    if cfg.notify_webhook and not _URL_RE.fullmatch(cfg.notify_webhook):
         raise BundleError("La URL de aviso debe ser http(s):// y sin espacios ni comillas.")
 
 

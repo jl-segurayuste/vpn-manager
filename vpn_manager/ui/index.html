@@ -328,7 +328,7 @@
     </section>
 
     <section id="cuenta" class="page">
-      <div class="sechead"><div><h2>Mi cuenta</h2><p class="hint">Tu usuario y la verificación en dos pasos (2FA), que añade un código de un solo uso al iniciar sesión.</p></div></div>
+      <div class="sechead"><div><h2>Mi cuenta</h2><p class="hint">Tu usuario, tu contraseña y la verificación en dos pasos (2FA), que añade un código de un solo uso al iniciar sesión.</p></div></div>
       <div class="panel" id="account"><div class="empty">Cargando…</div></div>
     </section>
    </div>
@@ -465,11 +465,32 @@ function loadAccount(){
       </div>
       <div class="right"><span class="state ${on?'s-ok':'s-warn'}"><span class="dot ${on?'ok':'warn'}"></span>${on?'Activada':'Desactivada'}</span>
         ${on?`<button class="act danger" onclick="disable2fa()">Desactivar</button>`:`<button class="act" onclick="setup2fa()">Activar</button>`}</div>
-    </div>`;
+    </div>
+    <div class="row"><form onsubmit="changePassword(event)">
+        <div class="name">Contraseña</div>
+        <div class="meta">Al cambiarla se cierran tus demás sesiones.</div>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+          <input id="pw-current" type="password" autocomplete="current-password" required aria-label="Contraseña actual" placeholder="Actual" style="font:inherit;padding:8px 11px;border:1px solid var(--line-strong);border-radius:9px;width:210px">
+          <input id="pw-new" type="password" autocomplete="new-password" required minlength="8" maxlength="256" aria-label="Contraseña nueva" placeholder="Nueva (mínimo 8)" style="font:inherit;padding:8px 11px;border:1px solid var(--line-strong);border-radius:9px;width:210px">
+          <input id="pw-repeat" type="password" autocomplete="new-password" required aria-label="Repite la contraseña nueva" placeholder="Repite la nueva" style="font:inherit;padding:8px 11px;border:1px solid var(--line-strong);border-radius:9px;width:210px">
+          <button class="btn primary" type="submit">Cambiar</button>
+        </div></form></div>`;
+}
+async function changePassword(ev){
+  ev.preventDefault();
+  const val = id => document.getElementById(id).value;
+  if(val('pw-new')!==val('pw-repeat')){ toast('Las contraseñas nuevas no coinciden.'); return; }
+  try{
+    const r = await fetch('/api/me/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current:val('pw-current'),new:val('pw-new')})});
+    const d = await r.json().catch(()=>({}));
+    if(!r.ok){ toast(typeof d.detail==='string'?d.detail:'No se pudo cambiar.'); return; }
+    ev.target.reset(); toast('Contraseña cambiada ✓');
+  }catch(e){ toast('No se pudo conectar.'); }
 }
 async function setup2fa(){
   try{
-    const d = await fetch('/api/me/2fa/setup',{method:'POST'}).then(r=>r.json());
+    const r = await fetch('/api/me/2fa/setup',{method:'POST'}); const d = await r.json();
+    if(!r.ok){ toast(d.detail||'No se pudo iniciar la configuración.'); return; }
     document.getElementById('twofa-area').innerHTML = `
       <div style="margin-top:12px;display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
         <div class="qrbox">${d.qr}</div>

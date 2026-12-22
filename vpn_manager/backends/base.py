@@ -4,6 +4,8 @@ La API y la UI hablan solo este lenguaje; cada backend traduce sus detalles.
 """
 from __future__ import annotations
 
+import functools
+import threading
 from abc import ABC, abstractmethod
 from datetime import datetime
 
@@ -73,8 +75,28 @@ class VpnError(Exception):
 OPENVPN_COMMAND_DIRECTIVES = frozenset({
     "up", "down", "client-connect", "client-disconnect", "learn-address", "auth-user-pass-verify",
     "tls-verify", "ipchange", "route-up", "route-pre-down", "plugin", "script-security", "config",
+    "tls-crypt-v2-verify", "client-crresponse", "dns-updown", "iproute", "engine", "providers",
+    "setenv", "setenv-safe",
+    # Escriben ficheros (como root) donde se les diga, cambian de directorio o abren la consola de
+    # management: con ellas también se llega a ejecutar órdenes o a cortar la VPN sin permiso.
+    "log", "log-append", "status", "writepid", "replay-persist", "ifconfig-pool-persist",
+    "tls-export-cert", "tmp-dir", "cd", "chroot", "management",
 })
 WIREGUARD_COMMAND_DIRECTIVES = frozenset({"preup", "postup", "predown", "postdown"})
+
+
+# Leer el fichero, calcular (siguiente IP, número de serie) y reescribirlo tiene que ser una sola
+# operación: con dos altas a la vez se perdía una o se repetía la IP. El panel es un único proceso.
+_WRITE_LOCK = threading.RLock()
+
+
+def serialized(method):
+    """Decorador: las escrituras de los backends van de una en una."""
+    @functools.wraps(method)
+    def wrapper(*args, **kwargs):
+        with _WRITE_LOCK:
+            return method(*args, **kwargs)
+    return wrapper
 
 
 def check_command_directives(
@@ -86,7 +108,7 @@ def check_command_directives(
     for key, value in submitted:
         if key.lower() in command_keys and (key.lower(), value.strip()) not in current:
             return (
-                f"«{key}» ejecuta órdenes como root en el servidor: por seguridad no se puede añadir ni "
+                f"«{key}» puede ejecutar órdenes o escribir ficheros como root en el servidor: por seguridad no se puede añadir ni "
                 "cambiar desde el panel (las que ya existen se conservan). Si lo necesitas, edítalo en el "
                 "servidor o arranca el panel con VPNM_ALLOW_COMMAND_DIRECTIVES=true."
             )

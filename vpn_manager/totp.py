@@ -46,6 +46,9 @@ def find_matching_step(secret: str, code: str, window: int = 1, at: float | None
     if not secret or not code:
         return None
     code = code.strip().replace(" ", "")
+    # Solo dígitos ASCII: compare_digest falla (error 500) con otros caracteres.
+    if not (code.isascii() and code.isdigit()):
+        return None
     counter = int((at if at is not None else time.time()) // _STEP)
     for w in range(-window, window + 1):
         step = counter + w

@@ -164,7 +164,8 @@ pip install -e ".[e2e]" && pytest e2e/ # e2e de la interfaz en navegador (Playwr
 |--------|------|-------------|
 | `GET`  | `/` | Panel web (requiere sesión) |
 | `GET`/`POST` | `/login` | Página y envío de login |
-| `POST` | `/logout` | Cierra la sesión |
+| `POST` | `/logout` | Cierra la sesión (la cookie deja de valer también en el servidor) |
+| `POST` | `/api/me/password` | Cambia la contraseña propia `{"current": "...", "new": "..."}` |
 | `GET`  | `/health` | Estado del servicio y modo sandbox (público) |
 | `GET`  | `/api/openvpn/status` | Estado del servidor OpenVPN |
 | `GET`  | `/api/openvpn/clients` | Lista de clientes/certificados |
