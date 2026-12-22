@@ -2,6 +2,8 @@
 
 ![CI](https://github.com/jl-segurayuste/vpn-manager/actions/workflows/ci.yml/badge.svg)
 
+**Español** · [English](README.en.md)
+
 Panel web para **administrar un servidor VPN** (OpenVPN y WireGuard) desde una interfaz
 sencilla, en lugar de por línea de comandos. Pensado para que **alguien sin conocimientos
 técnicos** pueda gestionar quién tiene acceso a la red: dar de alta dispositivos, descargar
